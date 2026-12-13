@@ -65,10 +65,94 @@ const normalizeBillKey = (name) =>
       .trim()
       .toLowerCase();
 
+const parseFiniteNumber = (val) => {
+   if (val === undefined || val === null || val === "") return null;
+   const num = Number(val);
+   return Number.isFinite(num) ? num : null;
+};
+
+const formatMoney = (val) => {
+   const num = Number(val);
+   if (!Number.isFinite(num)) return "$0";
+   return `$${Number.isInteger(num) ? num : num.toFixed(2).replace(/\.00$/, "")}`;
+};
+
+const parseScheduledObject = (raw) => {
+   if (!raw) return null;
+   if (typeof raw === "object" && !Array.isArray(raw)) return raw;
+   if (typeof raw === "string") {
+      const trimmed = raw.trim();
+      if (!trimmed) return null;
+      try {
+         const parsed = JSON.parse(trimmed);
+         return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+            ? parsed
+            : null;
+      } catch {
+         return null;
+      }
+   }
+   return null;
+};
+
+const getBillPayDetails = (bill) => {
+   const baseAmount = parseFiniteNumber(bill?.amount) ?? 0;
+   const explicitMin = [bill?.minDue, bill?.minimumDue, bill?.minPayment]
+      .map(parseFiniteNumber)
+      .find((v) => v !== null);
+
+   const explicitBalance = [
+      bill?.fullBalance,
+      bill?.balance,
+      bill?.statementBalance,
+   ]
+      .map(parseFiniteNumber)
+      .find((v) => v !== null);
+
+   const payAmount = explicitMin !== undefined ? explicitMin : baseAmount;
+   const fullBalance =
+      explicitBalance !== undefined ? explicitBalance : baseAmount;
+
+   const schedObj = parseScheduledObject(bill?.scheduledPayment);
+   const scheduledAmount = [schedObj?.amount, bill?.scheduledAmount]
+      .map(parseFiniteNumber)
+      .find((v) => v !== null && v >= 0);
+   const scheduledDate = String(
+      schedObj?.date || bill?.scheduledDate || "",
+   ).trim();
+   const scheduledConfirmation = String(
+      schedObj?.confirmation || bill?.scheduledConfirmation || "",
+   ).trim();
+
+   const hasScheduled = Boolean(
+      schedObj ||
+      scheduledAmount !== null ||
+      scheduledDate ||
+      scheduledConfirmation,
+   );
+
+   let scheduledLabel = "";
+   if (hasScheduled) {
+      const amountPart =
+         scheduledAmount !== null ? ` ${formatMoney(scheduledAmount)}` : "";
+      const datePart = scheduledDate ? ` (${scheduledDate})` : "";
+      scheduledLabel = `Scheduled${amountPart}${datePart}`;
+   }
+
+   return {
+      payAmount,
+      fullBalance,
+      hasSeparateMin: fullBalance > payAmount,
+      dueLabel: bill?.minDueDate || bill?.dueDate || bill?.due || "",
+      hasScheduled,
+      scheduledLabel,
+      scheduledConfirmation,
+   };
+};
+
 const mergeWithRent = (incomingBills) => {
    const map = new Map();
 
-   // Always keep Rent as the hardcoded base bill
    map.set(normalizeBillKey(RENT_BILL.name), { ...RENT_BILL });
 
    if (Array.isArray(incomingBills)) {
@@ -80,6 +164,7 @@ const mergeWithRent = (incomingBills) => {
 
          map.set(key, {
             ...existing,
+            ...bill,
             type: bill.type || existing.type || "💳",
             name: trimmedName,
             amount: Number.isFinite(Number(bill.amount))
@@ -103,7 +188,6 @@ const loadPaidMap = () => {
          return rawPaid;
       }
 
-      // One-time migration if legacy index array exists
       const legacyRows = JSON.parse(localStorage.getItem(LEGACY_DONE_ROWS_KEY));
       if (Array.isArray(legacyRows) && legacyRows.includes(0)) {
          return { [normalizeBillKey(RENT_BILL.name)]: true };
@@ -241,10 +325,10 @@ const Expenses = () => {
    const totals = useMemo(() => {
       const base = bills.reduce(
          (acc, bill) => {
-            const amt = Number(bill.amount) || 0;
-            if (bill.category === "kia_geico") acc.sheetKiaGeico += amt;
-            else if (bill.category === "rent") acc.rent += amt;
-            else acc.subs += amt;
+            const { payAmount } = getBillPayDetails(bill);
+            if (bill.category === "kia_geico") acc.sheetKiaGeico += payAmount;
+            else if (bill.category === "rent") acc.rent += payAmount;
+            else acc.subs += payAmount;
             return acc;
          },
          { sheetKiaGeico: 0, rent: 0, subs: 0 },
@@ -262,9 +346,6 @@ const Expenses = () => {
       };
    }, [bills, kiaGeicoManualAmount]);
 
-   const formatMoney = (val) =>
-      `$${Number.isInteger(val) ? val : val.toFixed(2).replace(/\.00$/, "")}`;
-
    return (
       <div>
          <h1 className="mb-4 text-center text-3xl font-bold text-white">Bills</h1>
@@ -277,15 +358,12 @@ const Expenses = () => {
                   disabled={isSyncing}
                   className="rounded-lg border border-white/30 bg-gradient-to-br from-indigo-500/35 to-teal-500/30 px-3.5 py-1.5 text-sm font-medium text-white transition hover:from-indigo-500/55 hover:to-teal-500/45 disabled:cursor-not-allowed disabled:opacity-60"
                >
-                  {isSyncing ? "Syncing..." : "Refresh Bills"}
+                  {isSyncing ? "Syncing..." : "Refresh"}
                </button>
             )}
             {lastUpdated && (
                <span>Synced: {new Date(lastUpdated).toLocaleTimeString()}</span>
             )}
-            <span>
-               <span className="strike">Strike Through</span> = Paid
-            </span>
          </div>
 
          <div className="mx-auto mb-6 flex w-full max-w-2xl flex-col gap-4">
@@ -296,6 +374,15 @@ const Expenses = () => {
                const hasNote = Boolean(noteValue.trim());
                const isNoteOpen = Boolean(openNotesByBill[key]);
                const style = getCategoryStyle(bill.category);
+               const {
+                  payAmount,
+                  fullBalance,
+                  hasSeparateMin,
+                  dueLabel,
+                  hasScheduled,
+                  scheduledLabel,
+                  scheduledConfirmation,
+               } = getBillPayDetails(bill);
 
                return (
                   <article
@@ -303,7 +390,7 @@ const Expenses = () => {
                      className={`flex w-full flex-col gap-3 rounded-2xl border p-4 shadow-lg transition duration-150 hover:-translate-y-0.5 sm:p-5 ${isPaid ? "bg-slate-900/80 opacity-75" : style.card
                         }`}
                   >
-                     <div className="flex items-center justify-between gap-3">
+                     <div className="flex items-center justify-between">
                         <div className="flex min-w-0 items-center gap-3">
                            <span
                               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-black/30 text-xl leading-none"
@@ -320,13 +407,27 @@ const Expenses = () => {
                               </h2>
                               <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-white/75">
                                  <span>
-                                    {bill.due ? `Due ${bill.due}` : "Due date TBD"}
+                                    {dueLabel ? `Due ${dueLabel}` : "Due date TBD"}
                                  </span>
                                  {bill.category && (
                                     <span
                                        className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${style.badge}`}
                                     >
                                        {bill.category}
+                                    </span>
+                                 )}
+                                 {hasScheduled && (
+                                    <span
+                                       title={
+                                          scheduledConfirmation
+                                             ? `Confirmation: ${scheduledConfirmation}`
+                                             : undefined
+                                       }
+                                       className="rounded-full border border-emerald-400/45 bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-200"
+                                    >
+                                       {scheduledConfirmation
+                                          ? `${scheduledLabel} • #${scheduledConfirmation}`
+                                          : scheduledLabel}
                                     </span>
                                  )}
                                  {hasNote && !isNoteOpen && (
@@ -336,35 +437,44 @@ const Expenses = () => {
                            </div>
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-2">
-                           <div
-                              className={`whitespace-nowrap text-lg font-bold text-white sm:text-xl ${isPaid ? "strike" : ""
-                                 }`}
-                           >
-                              {formatMoney(Number(bill.amount) || 0)}
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                           <div className="flex items-center gap-2">
+                              <button
+                                 type="button"
+                                 onClick={() => toggleNoteDropdown(bill.name)}
+                                 aria-expanded={isNoteOpen}
+                                 aria-label={`${isNoteOpen ? "Hide" : "Edit"} notes for ${bill.name}`}
+                                 title={isNoteOpen ? "Hide notes" : "Edit notes"}
+                                 className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${isNoteOpen || hasNote
+                                       ? style.editActive
+                                       : "border-white/25 bg-black/30 text-white hover:border-white/50 hover:bg-white/15"
+                                    }`}
+                              >
+                                 <EditIcon fontSize="small" />
+                              </button>
+
+                              <Checkbox
+                                 checked={isPaid}
+                                 onChange={() => togglePaid(bill.name)}
+                                 inputProps={{ "aria-label": `Mark ${bill.name} as paid` }}
+                                 sx={{ color: "white", padding: "4px" }}
+                                 size="small"
+                              />
                            </div>
 
-                           <button
-                              type="button"
-                              onClick={() => toggleNoteDropdown(bill.name)}
-                              aria-expanded={isNoteOpen}
-                              aria-label={`${isNoteOpen ? "Hide" : "Edit"} notes for ${bill.name}`}
-                              title={isNoteOpen ? "Hide notes" : "Edit notes"}
-                              className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${isNoteOpen || hasNote
-                                    ? style.editActive
-                                    : "border-white/25 bg-black/30 text-white hover:border-white/50 hover:bg-white/15"
-                                 }`}
-                           >
-                              <EditIcon fontSize="small" />
-                           </button>
-
-                           <Checkbox
-                              checked={isPaid}
-                              onChange={() => togglePaid(bill.name)}
-                              inputProps={{ "aria-label": `Mark ${bill.name} as paid` }}
-                              sx={{ color: "white", padding: "4px" }}
-                              size="small"
-                           />
+                           <div className="mt-1 flex items-center whitespace-nowrap">
+                              {hasSeparateMin && (
+                                 <span className="text-xs font-medium text-gray-400">
+                                    ({formatMoney(fullBalance)} bal)
+                                 </span>
+                              )}
+                              <span
+                                 className={`ml-2 text-lg font-bold text-white sm:text-xl ${isPaid ? "strike" : ""
+                                    }`}
+                              >
+                                 {formatMoney(payAmount)}
+                              </span>
+                           </div>
                         </div>
                      </div>
 

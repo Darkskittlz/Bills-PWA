@@ -7,7 +7,8 @@ export const HomeContainer = styled.div`
   display: flex;
   flex-direction: column;
   border-radius: 20px;
-  padding: 0px 50px 50px 50px;
+  margin-top: 10px;
+  padding: 0px 70px 50px 70px;
   display: flex;
   justify-content: center;
 
