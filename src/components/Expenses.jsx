@@ -510,7 +510,7 @@ const Expenses = () => {
                           className="rounded-full border border-emerald-400/45 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-200 sm:text-[11px]"
                         >
                           {scheduledConfirmation
-                            ? `${scheduledLabel} • #${scheduledConfirmation}`
+                            ? `${scheduledLabel}`
                             : scheduledLabel}
                         </span>
                       )}
