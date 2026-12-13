@@ -7,3 +7,8 @@
   display: flex;
   justify-content: center;
 }
+
+.strike {
+  text-decoration: line-through;
+  text-align: left;
+}

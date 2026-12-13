@@ -1,7 +1,9 @@
 import styled from "styled-components";
 
 export const HomeContainer = styled.div`
-  backdrop-filter: blur(20px);
+  position: relative;
+  z-index: 1;
+  backdrop-filter: blur(8px);
   display: flex;
   flex-direction: column;
   border-radius: 20px;

@@ -445,7 +445,7 @@ const Expenses = () => {
         )}
       </div>
 
-      <div className="mx-auto mb-6 flex w-full max-w-2xl min-w-0 flex-col gap-4">
+      <div className="mx-auto mb-6 flex w-full max-w-2xl min-w-0 flex-col gap-3.5 sm:gap-4">
         {bills.map((bill, index) => {
           const key = normalizeBillKey(bill.name);
           const isPaid = Boolean(paidByBill[key]);
@@ -472,29 +472,30 @@ const Expenses = () => {
                 isPaid ? "bg-slate-900/80 opacity-75" : style.card
               }`}
             >
-              <div className="flex w-full min-w-0 items-center justify-between gap-2">
-                <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+              <div className="flex w-full min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                {/* Top/Left: Icon + Bill Title + Badges */}
+                <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center sm:gap-3">
                   <span
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-black/30 text-xl leading-none"
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-black/30 text-lg leading-none sm:h-11 sm:w-11 sm:text-xl"
                     aria-hidden="true"
                   >
                     {bill.type}
                   </span>
                   <div className="min-w-0 flex-1">
                     <h2
-                      className={`truncate text-base font-semibold text-white sm:text-lg ${
+                      className={`break-words text-base font-semibold leading-snug text-white sm:truncate sm:text-lg ${
                         isPaid ? "strike" : ""
                       }`}
                     >
                       {bill.name}
                     </h2>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-white/75">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-white/75 sm:gap-2 sm:text-xs">
                       <span>
                         {dueLabel ? `Due ${dueLabel}` : "Due date TBD"}
                       </span>
                       {bill.category && (
                         <span
-                          className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${style.badge}`}
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide sm:text-[11px] ${style.badge}`}
                         >
                           {bill.category}
                         </span>
@@ -506,7 +507,7 @@ const Expenses = () => {
                               ? `Confirmation: ${scheduledConfirmation}`
                               : undefined
                           }
-                          className="rounded-full border border-emerald-400/45 bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-200"
+                          className="rounded-full border border-emerald-400/45 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-200 sm:text-[11px]"
                         >
                           {scheduledConfirmation
                             ? `${scheduledLabel} • #${scheduledConfirmation}`
@@ -520,8 +521,32 @@ const Expenses = () => {
                   </div>
                 </div>
 
-                <div className="flex shrink-0 flex-col items-end gap-1">
-                  <div className="flex items-center gap-1.5">
+                {/* Bottom on Mobile / Right on Desktop: Actions + Amount */}
+                <div className="flex w-full items-center justify-between border-t border-white/10 pt-2.5 sm:w-auto sm:shrink-0 sm:flex-col sm:items-end sm:justify-center sm:gap-1 sm:border-t-0 sm:pt-0">
+                  <div className="flex items-center gap-1 sm:gap-1.5">
+                    <Checkbox
+                      checked={isPaid}
+                      onChange={() => togglePaid(bill.name)}
+                      inputProps={{ "aria-label": `Mark ${bill.name} as paid` }}
+                      sx={{ color: "white", padding: "3px" }}
+                      size="small"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => toggleNoteDropdown(bill.name)}
+                      aria-expanded={isNoteOpen}
+                      aria-label={`${isNoteOpen ? "Hide" : "Edit"} notes for ${bill.name}`}
+                      title={isNoteOpen ? "Hide notes" : "Edit notes"}
+                      className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition sm:h-8 sm:w-8 ${
+                        isNoteOpen || hasNote
+                          ? style.editActive
+                          : "border-white/25 bg-black/30 text-white hover:border-white/50 hover:bg-white/15"
+                      }`}
+                    >
+                      <EditIcon fontSize="small" />
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => toggleHistoryDropdown(bill.name)}
@@ -532,7 +557,7 @@ const Expenses = () => {
                           ? "Hide last 3 emails"
                           : "Last 3 email summaries"
                       }
-                      className={`inline-flex h-8 items-center gap-0.5 rounded-lg border px-2 text-xs font-medium transition ${
+                      className={`inline-flex h-7 items-center gap-0.5 rounded-lg border px-2 text-xs font-medium transition sm:h-8 ${
                         isHistoryOpen
                           ? style.editActive
                           : "border-white/25 bg-black/30 text-white hover:border-white/50 hover:bg-white/15"
@@ -546,39 +571,16 @@ const Expenses = () => {
                         }`}
                       />
                     </button>
-
-                    <button
-                      type="button"
-                      onClick={() => toggleNoteDropdown(bill.name)}
-                      aria-expanded={isNoteOpen}
-                      aria-label={`${isNoteOpen ? "Hide" : "Edit"} notes for ${bill.name}`}
-                      title={isNoteOpen ? "Hide notes" : "Edit notes"}
-                      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition ${
-                        isNoteOpen || hasNote
-                          ? style.editActive
-                          : "border-white/25 bg-black/30 text-white hover:border-white/50 hover:bg-white/15"
-                      }`}
-                    >
-                      <EditIcon fontSize="small" />
-                    </button>
-
-                    <Checkbox
-                      checked={isPaid}
-                      onChange={() => togglePaid(bill.name)}
-                      inputProps={{ "aria-label": `Mark ${bill.name} as paid` }}
-                      sx={{ color: "white", padding: "4px" }}
-                      size="small"
-                    />
                   </div>
 
-                  <div className="mt-1 flex items-center whitespace-nowrap">
+                  <div className="flex items-baseline gap-1.5 whitespace-nowrap sm:mt-1">
                     {hasSeparateMin && (
-                      <span className="text-xs font-medium text-gray-400">
+                      <span className="text-[11px] font-medium text-gray-400 sm:text-xs">
                         ({formatMoney(fullBalance)} bal)
                       </span>
                     )}
                     <span
-                      className={`ml-2 text-lg font-bold text-white sm:text-xl ${
+                      className={`text-lg font-bold text-white sm:text-xl ${
                         isPaid ? "strike" : ""
                       }`}
                     >
@@ -624,7 +626,7 @@ const Expenses = () => {
                               <span className="min-w-0 flex-1 break-words font-semibold text-white">
                                 {entry.subject}
                               </span>
-                              <div className="flex shrink-0 items-center gap-2 text-[11px] text-white/70">
+                              <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-white/70">
                                 {entry.amount !== null && (
                                   <span className="font-semibold text-emerald-300">
                                     {formatMoney(entry.amount)}
@@ -706,8 +708,8 @@ const Expenses = () => {
         <div
           className={`rounded-2xl border px-3 py-3 text-left shadow ${CATEGORY_STYLES.rent.summary}`}
         >
-          <div className="mb-1 text-xs font-medium">Rent</div>
-          <div className="text-xl font-bold text-white">
+          <div className="mb-1 text-xs text-center font-medium">Rent</div>
+          <div className="text-xl font-bold text-center text-white">
             {formatMoney(totals.rent)}
           </div>
         </div>
